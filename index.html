@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChemQuiz Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ChemQuiz Live — classroom quiz played on phones.
+   Layout: host screen for the projector (big type), player screen for phones (four big answer buttons). */
+:root {
+  --ink: #170f3d;
+  --bg: #2b1a7a;
+  --bg2: #44249e;
+  --card: #ffffff;
+  --muted: #6b6390;
+  --line: #e6e1f7;
+  --gold: #ffc93c;
+  --ok: #22b35e;
+  --bad: #e23b4a;
+  --a: #e8453c;   /* A */
+  --b: #2f6fe0;   /* B */
+  --c: #e8a10c;   /* C */
+  --d: #1f9e7a;   /* D */
+  --display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--body); color: #fff; overflow-x: hidden;
+  background: radial-gradient(circle at 20% 10%, #5b33c9 0, transparent 40%), radial-gradient(circle at 85% 90%, #1e7bb8 0, transparent 45%), var(--bg);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+/* floating molecules in the background */
+#bgfx { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.screen { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; padding-block: 18px; }
+[hidden] { display: none !important; }
+h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.05; text-wrap: balance; }
+button { font-family: inherit; cursor: pointer; }
+.logo { font-family: var(--display); font-weight: 800; letter-spacing: .01em; font-size: clamp(34px, 6vw, 80px); }
+.logo span { color: var(--gold); }
+.card { background: var(--card); color: var(--ink); border-radius: 18px; padding: 22px; box-shadow: 0 10px 0 rgba(0,0,0,.18); }
+.btn { border: 0; border-radius: 14px; padding: 14px 26px; font-weight: 800; font-size: 20px; background: var(--ink); color: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.35); transition: transform .08s; }
+.btn:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.btn.gold { background: var(--gold); color: var(--ink); }
+.btn.light { background: #fff; color: var(--ink); }
+.btn.ghost { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+input, select { font: inherit; font-weight: 700; font-size: 22px; padding: 14px 16px; border-radius: 12px; border: 3px solid var(--line); width: 100%; color: var(--ink); text-align: center; }
+input:focus, select:focus, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.center { margin: auto; width: min(460px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.small { font-size: 14px; color: var(--muted); }
+.banner { position: relative; z-index: 2; background: var(--gold); color: var(--ink); font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 10px; margin-top: 10px; }
+
+/* ---------- host ---------- */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pinbox { background: #fff; color: var(--ink); border-radius: 16px; padding: 10px 22px; text-align: center; }
+.pinbox .lbl { font-size: 15px; font-weight: 800; color: var(--muted); }
+.pinbox .pin { font-family: var(--display); font-size: clamp(40px, 6vw, 84px); font-weight: 800; letter-spacing: .06em; line-height: 1; }
+.lobby { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 26px; margin-top: 18px; flex: 1; }
+.joinhow { font-size: clamp(18px, 2vw, 28px); font-weight: 700; }
+.joinhow b { color: var(--gold); word-break: break-all; }
+#qr { background: #fff; padding: 12px; border-radius: 14px; width: fit-content; }
+.players { display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; }
+.chip { background: rgba(255,255,255,.95); color: var(--ink); font-weight: 800; padding: 8px 16px; border-radius: 30px; font-size: clamp(16px, 1.6vw, 24px); animation: pop .3s; }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.count { font-family: var(--display); font-size: clamp(28px, 3vw, 46px); }
+
+.qhead { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.qnum { font-weight: 800; font-size: clamp(16px, 1.6vw, 24px); background: rgba(255,255,255,.16); padding: 6px 14px; border-radius: 20px; }
+.qtext { background: #fff; color: var(--ink); border-radius: 18px; padding: 24px 30px; text-align: center; font-family: var(--display); font-weight: 800; font-size: clamp(26px, 3.6vw, 60px); margin: 16px 0; }
+.mid { flex: 1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; }
+.timer { width: clamp(90px, 10vw, 150px); aspect-ratio: 1; border-radius: 50%; background: var(--ink); display: grid; place-items: center; font-family: var(--display); font-size: clamp(40px, 5vw, 76px); font-weight: 800; border: 6px solid var(--gold); }
+.timer.low { border-color: var(--bad); animation: pulse .5s infinite alternate; }
+@keyframes pulse { to { transform: scale(1.06); } }
+.answered { text-align: center; font-weight: 800; }
+.answered .count { display: block; }
+.molecule { justify-self: center; width: min(320px, 100%); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tile { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: 14px; font-weight: 800; font-size: clamp(20px, 2.4vw, 40px); color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.25); min-height: clamp(70px, 11vh, 130px); transition: opacity .3s, transform .3s; }
+.tile .sh { flex: 0 0 auto; width: 1.4em; height: 1.4em; display: grid; place-items: center; }
+.tile .sh svg { width: 100%; height: 100%; fill: #fff; }
+.tile.A { background: var(--a); } .tile.B { background: var(--b); } .tile.C { background: var(--c); } .tile.D { background: var(--d); }
+.tile.dim { opacity: .28; }
+.tile.right { outline: 6px solid #fff; transform: scale(1.02); }
+.tile .tick { margin-left: auto; font-size: 1.2em; }
+
+.chart { display: flex; justify-content: center; align-items: flex-end; gap: clamp(14px, 3vw, 46px); height: 32vh; margin: 8px 0 18px; }
+.bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: clamp(60px, 9vw, 140px); height: 100%; }
+.bar .fill { width: 100%; border-radius: 10px 10px 0 0; height: 4px; transition: height 1s cubic-bezier(.2,.8,.2,1); }
+.bar .n { font-family: var(--display); font-weight: 800; font-size: clamp(22px, 2.4vw, 40px); }
+.bar .lab { font-weight: 800; font-size: clamp(18px, 2vw, 30px); margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+
+.board { width: min(900px, 100%); margin: 18px auto; display: flex; flex-direction: column; gap: 10px; }
+.row { display: grid; grid-template-columns: 3em 1fr auto; align-items: center; gap: 14px; background: #fff; color: var(--ink); border-radius: 12px; padding: 12px 18px; font-weight: 800; font-size: clamp(18px, 2vw, 30px); transition: transform .4s; }
+.row .rk { font-family: var(--display); color: var(--muted); }
+.row .pts { font-variant-numeric: tabular-nums; }
+.row.top1 { background: var(--gold); }
+.row .gain { font-size: .7em; color: var(--ok); margin-left: 10px; }
+.footbar { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: clamp(10px, 2vw, 30px); margin: 20px 0; flex: 1; }
+.step { width: clamp(110px, 18vw, 260px); text-align: center; }
+.step .nm { font-family: var(--display); font-weight: 800; font-size: clamp(20px, 2.6vw, 40px); margin-bottom: 6px; word-break: break-word; }
+.step .blk { background: #fff; color: var(--ink); border-radius: 14px 14px 0 0; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: clamp(40px, 6vw, 96px); box-shadow: inset 0 -10px 0 rgba(0,0,0,.08); }
+.step .sc { font-weight: 800; color: var(--muted); font-size: clamp(14px, 1.4vw, 22px); }
+.step.p1 .blk { height: 34vh; background: var(--gold); } .step.p2 .blk { height: 24vh; } .step.p3 .blk { height: 17vh; }
+.rating { font-weight: 800; color: var(--gold); }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; color: var(--ink); background: #fff; border-radius: 12px; overflow: hidden; font-size: 16px; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+th { background: #f3effd; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ---------- player ---------- */
+.ptop { display: flex; justify-content: space-between; align-items: center; font-weight: 800; gap: 10px; }
+.pname { background: rgba(255,255,255,.16); padding: 6px 12px; border-radius: 20px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pscore { background: #fff; color: var(--ink); padding: 6px 12px; border-radius: 20px; font-variant-numeric: tabular-nums; }
+.pq { text-align: center; font-weight: 800; font-size: 19px; margin: 14px 0; }
+.pbtns { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; }
+.pbtn { border: 0; border-radius: 16px; color: #fff; font-weight: 800; font-size: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; box-shadow: 0 6px 0 rgba(0,0,0,.25); min-height: 120px; }
+.pbtn svg { width: 46px; height: 46px; fill: #fff; }
+.pbtn.A { background: var(--a); } .pbtn.B { background: var(--b); } .pbtn.C { background: var(--c); } .pbtn.D { background: var(--d); }
+.pbtn:active { transform: translateY(3px); }
+.pmsg { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.pmsg .big { font-family: var(--display); font-size: 44px; font-weight: 800; }
+.pmsg .icon { width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; font-size: 64px; background: rgba(255,255,255,.16); }
+.ok-bg { background: var(--ok) !important; }
+.bad-bg { background: var(--bad) !important; }
+.ptimer { height: 8px; background: rgba(255,255,255,.2); border-radius: 8px; overflow: hidden; }
+.ptimer div { height: 100%; background: var(--gold); width: 100%; transition: width .2s linear; }
+
+@media (max-width: 760px) {
+  .lobby { grid-template-columns: 1fr; }
+  .mid { grid-template-columns: auto 1fr; }
+  .molecule { display: none; }
+  .tiles { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- quiz library ---------- */
+.wide { width: min(1040px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.libhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.libtools { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.sm { font-size: 15px; padding: 9px 14px; border-radius: 10px; box-shadow: 0 3px 0 rgba(0,0,0,.3); }
+.btn.line { background: #fff; color: var(--ink); box-shadow: none; border: 2px solid var(--line); }
+.btn.danger { background: #fde8ea; color: var(--bad); box-shadow: none; }
+.qzrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; background: #fff; color: var(--ink); border-radius: 14px; padding: 14px 18px; }
+.qzrow h3 { font-size: 24px; word-break: break-word; }
+.qzrow .meta { font-size: 14px; color: var(--muted); font-weight: 700; margin-top: 4px; }
+.qzrow .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.tag { display: inline-block; background: #f3effd; color: var(--ink); border-radius: 8px; padding: 1px 8px; font-size: 12px; font-weight: 800; margin-right: 4px; }
+.msg { background: var(--gold); color: var(--ink); font-weight: 800; border-radius: 10px; padding: 10px 14px; }
+.msg.err { background: #fde8ea; color: var(--bad); }
+.help { background: rgba(255,255,255,.12); border-radius: 14px; padding: 4px 18px; font-size: 15px; }
+.help summary { cursor: pointer; font-weight: 800; padding: 10px 0; }
+.help li { margin-bottom: 6px; }
+
+/* ---------- editor ---------- */
+.ed input, .ed select, .ed textarea { font: inherit; font-size: 16px; font-weight: 600; text-align: left; padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; width: 100%; color: var(--ink); background: #fff; }
+.ed textarea { resize: vertical; font-weight: 700; font-size: 18px; }
+.ed input[type=radio], .ed input[type=checkbox] { width: 22px; height: 22px; padding: 0; flex: 0 0 auto; accent-color: var(--ok); }
+.edbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.edbar input { flex: 1 1 300px; width: auto; font-size: 22px; font-weight: 800; }
+.qcard { background: #fff; color: var(--ink); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border: 3px solid transparent; }
+.qcard.err { border-color: var(--bad); }
+.qc-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qc-head .qn { font-family: var(--display); font-size: 22px; font-weight: 800; min-width: 2.2em; }
+.ed .qc-head select { width: auto; font-weight: 800; }
+.qc-head .sp { flex: 1; }
+.ib { border: 0; background: #f3effd; color: var(--ink); border-radius: 8px; padding: 6px 10px; font-weight: 800; font-size: 15px; }
+.ib.del { background: #fde8ea; color: var(--bad); }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opt { display: flex; align-items: center; gap: 8px; }
+.ol { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px; color: #fff; display: grid; place-items: center; font-weight: 800; }
+.ol.A { background: var(--a); } .ol.B { background: var(--b); } .ol.C { background: var(--c); } .ol.D { background: var(--d); }
+.frow { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.frow label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 800; color: var(--muted); flex: 1 1 140px; }
+.frow label.chk { flex-direction: row; align-items: center; color: var(--ink); font-size: 15px; padding-bottom: 8px; }
+.frow label.narrow { flex: 0 1 120px; }
+.hint { font-size: 13px; color: var(--muted); font-weight: 600; }
+.qc-err { color: var(--bad); font-weight: 800; font-size: 14px; }
+.qc-err:empty { display: none; }
+.addbar { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 10px 0 30px; }
+
+/* ---------- typed answers (number / gap fill) ---------- */
+.typebox { background: rgba(255,255,255,.14); border: 3px dashed rgba(255,255,255,.6); border-radius: 16px; padding: 26px; text-align: center; font-weight: 800; font-size: clamp(22px, 2.6vw, 40px); }
+.ansbig { background: #fff; color: var(--ink); border-radius: 16px; padding: 18px; text-align: center; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 4vw, 64px); outline: 6px solid var(--ok); }
+.given { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+.given .chip.ok { background: var(--ok); color: #fff; }
+.ref { font-weight: 800; color: var(--gold); text-align: center; margin-top: 10px; font-size: clamp(16px, 1.6vw, 24px); }
+.pform { flex: 1; display: flex; flex-direction: column; gap: 14px; justify-content: center; }
+.pform input { font-size: 30px; padding: 18px; }
+.pform .btn { font-size: 24px; padding: 18px; }
+.pbtns.n2 { grid-template-rows: 1fr; }
+.setupquiz { background: #f3effd; border-radius: 12px; padding: 10px 14px; font-weight: 800; }
+
+@media (max-width: 760px) {
+  .opts { grid-template-columns: 1fr; }
+  .qzrow { grid-template-columns: 1fr; }
+  .qzrow .acts { justify-content: flex-start; }
+}
+</style>
+</head>
+<body>
+<canvas id="bgfx"></canvas>
+
+<!-- ============ HOME ============ -->
+<section class="screen" id="home">
+  <div class="center">
+    <div class="logo">Chem<span>Quiz</span> Live</div>
+    <p style="font-size:20px; font-weight:700; margin:0;">Chemistry quiz · play on your phone</p>
+    <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <label for="pinIn" style="font-weight:800;">Game PIN</label>
+      <input id="pinIn" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="off">
+      <label for="nameIn" style="font-weight:800;">Your name</label>
+      <input id="nameIn" maxlength="16" placeholder="Nickname" autocomplete="off">
+      <button class="btn" id="joinBtn">Join game</button>
+      <div class="small" id="joinErr" role="alert"></div>
+    </div>
+    <button class="btn ghost" id="hostBtn">I'm the teacher: host a game</button>
+    <div class="banner" id="modeBanner" hidden></div>
+  </div>
+</section>
+
+<!-- ============ HOST: quiz library ============ -->
+<section class="screen" id="hLibrary" hidden>
+  <div class="wide">
+    <div class="libhead">
+      <div class="logo" style="font-size:clamp(28px,3.4vw,48px)">Chem<span>Quiz</span> Live</div>
+      <button class="btn ghost sm" id="libHome">Back to start</button>
+    </div>
+    <h2 style="font-size:34px;">My quizzes</h2>
+    <div class="libtools">
+      <button class="btn gold sm" id="newQuizBtn">+ New quiz</button>
+      <button class="btn light sm" id="importBtn">Import file (Excel, CSV, JSON)</button>
+      <button class="btn light sm" id="templateBtn">Download Excel template</button>
+      <button class="btn ghost sm" id="backupBtn">Back up all quizzes</button>
+      <button class="btn ghost sm" id="restoreBtn">Restore sample quizzes</button>
+      <a class="btn ghost sm" href="champion/" target="_blank" rel="noopener" style="text-decoration:none;">🏆 Chemistry Champion game</a>
+      <input type="file" id="importFile" accept=".xlsx,.xls,.csv,.txt,.json" multiple hidden>
+    </div>
+    <div class="msg" id="libMsg" role="status" hidden></div>
+    <div id="libList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    <details class="help">
+      <summary>How the quiz library works</summary>
+      <ul>
+        <li><b>Question types:</b> multiple choice (2–4 answers), true / false, number (with an optional ± tolerance) and gap fill (students type a word; you list every accepted answer, separated by <b>|</b>).</li>
+        <li><b>Excel import:</b> download the template, fill one question per row, save, then use <i>Import file</i>. CSV files with commas or semicolons work too.</li>
+        <li>Quizzes are saved <b>in this browser</b> on this computer. Use <i>Back up all quizzes</i> to keep a copy or move them to another computer.</li>
+        <li><b>🏆 Champion</b> opens the single-screen “Who Wants to Be a Chemistry Champion?” game with that quiz (for the projector; multiple-choice and true/false questions, up to 20).</li>
+        <li>Students never receive the correct answers in advance: each phone only gets the current question.</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<!-- ============ HOST: editor ============ -->
+<section class="screen ed" id="hEditor" hidden>
+  <div class="wide">
+    <div class="edbar">
+      <input id="edTitle" maxlength="80" placeholder="Quiz title, e.g. 4.2 Chemical equations" aria-label="Quiz title">
+      <button class="btn line sm" id="edCancel">Cancel</button>
+      <button class="btn gold sm" id="edSave">Save quiz</button>
+    </div>
+    <div class="msg err" id="edMsg" role="alert" hidden></div>
+    <div id="edList" style="display:flex; flex-direction:column; gap:12px;"></div>
+    <div class="card" id="edEmpty" style="text-align:center;" hidden>No questions yet. Add the first one below.</div>
+    <div class="addbar">
+      <button class="btn light sm" data-add="mc">+ Multiple choice</button>
+      <button class="btn light sm" data-add="tf">+ True / False</button>
+      <button class="btn light sm" data-add="num">+ Number answer</button>
+      <button class="btn light sm" data-add="gap">+ Gap fill</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOST: setup ============ -->
+<section class="screen" id="hSetup" hidden>
+  <div class="center">
+    <div class="logo">Chem<span>Quiz</span> Live</div>
+    <div class="card" style="display:flex; flex-direction:column; gap:12px; text-align:left;">
+      <h2 style="color:var(--ink)">Host a game</h2>
+      <div class="setupquiz" id="setupQuiz"></div>
+      <label for="countSel" style="font-weight:800;">Number of questions</label>
+      <select id="countSel"></select>
+      <label for="limitSel" style="font-weight:800;">Time per question</label>
+      <select id="limitSel"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select>
+      <div class="small">Questions with their own time (set in the editor) keep it.</div>
+      <label style="display:flex; gap:10px; align-items:center; font-weight:700;"><input type="checkbox" id="shuffleChk" style="width:auto"> Shuffle question order</label>
+      <button class="btn gold" id="createBtn">Create game</button>
+    </div>
+    <button class="btn ghost" id="setupBack">Back to my quizzes</button>
+  </div>
+</section>
+
+<!-- ============ HOST: lobby ============ -->
+<section class="screen" id="hLobby" hidden>
+  <div class="topbar">
+    <div class="logo" style="font-size:clamp(28px,3.4vw,48px)">Chem<span>Quiz</span> Live</div>
+    <div class="pinbox"><div class="lbl">GAME PIN</div><div class="pin" id="lobbyPin">------</div></div>
+  </div>
+  <div class="lobby">
+    <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
+      <div class="joinhow">On your phone, open <b id="joinUrl"></b><br>and enter the PIN, or scan the code.</div>
+      <div><span class="count" id="pCount">0</span> <span style="font-weight:800; font-size:22px;">players</span></div>
+      <div class="players" id="pList"></div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px; align-items:center;">
+      <div id="qr"></div>
+      <button class="btn gold" id="startBtn" disabled>Start game</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOST: question ============ -->
+<section class="screen" id="hQuestion" hidden>
+  <div class="qhead">
+    <div class="qnum" id="hQnum">Question 1</div>
+    <div class="qnum" id="hPart"></div>
+    <button class="btn ghost" id="skipBtn">End question</button>
+  </div>
+  <div class="qtext" id="hQtext"></div>
+  <div class="mid">
+    <div class="timer" id="hTimer">20</div>
+    <canvas class="molecule" id="hMol" width="320" height="200" aria-hidden="true"></canvas>
+    <div class="answered"><span class="count" id="hAnsCount">0</span>answers</div>
+  </div>
+  <div id="hTiles"></div>
+</section>
+
+<!-- ============ HOST: reveal ============ -->
+<section class="screen" id="hReveal" hidden>
+  <div class="qhead">
+    <div class="qnum" id="rQnum"></div>
+    <div class="pinbox" style="padding:6px 16px;"><div class="lbl" style="font-size:12px;">PIN</div><div class="pin" style="font-size:28px;" id="rPin"></div></div>
+  </div>
+  <div class="qtext" id="rQtext" style="font-size:clamp(22px,2.8vw,46px)"></div>
+  <div class="chart" id="rChart"></div>
+  <div id="rTiles"></div>
+  <div class="ref" id="rRef"></div>
+  <div class="footbar" style="margin-top:14px;"><button class="btn gold" id="toBoardBtn">Show ranking</button></div>
+</section>
+
+<!-- ============ HOST: leaderboard ============ -->
+<section class="screen" id="hBoard" hidden>
+  <h1 style="text-align:center; font-size:clamp(34px,5vw,72px);">Ranking</h1>
+  <div class="small" style="text-align:center; color:#ddd; font-size:18px;" id="bSub"></div>
+  <div class="board" id="bList"></div>
+  <div class="footbar"><button class="btn gold" id="nextBtn">Next question</button></div>
+</section>
+
+<!-- ============ HOST: final ============ -->
+<section class="screen" id="hFinal" hidden>
+  <h1 style="text-align:center; font-size:clamp(34px,5vw,72px);">Chemistry Champions</h1>
+  <div class="podium" id="podium"></div>
+  <div class="footbar">
+    <button class="btn light" id="fullBtn">Full results</button>
+    <button class="btn light" id="keyBtn">Answer key</button>
+    <button class="btn light" id="csvBtn">Download results (CSV)</button>
+    <button class="btn gold" id="newGameBtn">New game</button>
+  </div>
+</section>
+
+<section class="screen" id="hResults" hidden>
+  <h1 style="text-align:center; font-size:clamp(30px,4vw,56px);" id="resTitle">Full results</h1>
+  <div class="tablewrap" style="margin:16px 0;" id="resBody"></div>
+  <div class="footbar"><button class="btn gold" id="resBack">Back</button></div>
+</section>
+
+<!-- ============ PLAYER ============ -->
+<section class="screen" id="player" hidden>
+  <div class="ptop"><div class="pname" id="pName"></div><div class="pscore" id="pScore">0</div></div>
+  <div id="pBody" style="flex:1; display:flex; flex-direction:column;"></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+/* =====================================================================
+   1) FIREBASE SETUP — your project's config.
+      Set it to null to use DEMO MODE (several tabs in one browser).
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAAAoba9XrdoxMTr6xNqkNC_xtLwzOF2w4",
+  authDomain: "chemquiz-live.firebaseapp.com",
+  databaseURL: "https://chemquiz-live-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "chemquiz-live",
+  storageBucket: "chemquiz-live.firebasestorage.app",
+  messagingSenderId: "804495031732",
+  appId: "1:804495031732:web:443fbcad59c49c069f86e1"
+};
+
+
+/* ===================== SAMPLE QUIZZES ===================== */
+const PARTS = ["Chemistry in everyday life", "Atoms and elements", "Chemical reactions", "Chemistry and our environment"];
+const QUESTIONS = [
+  { p: 0, q: "What is the chemical formula of water?", a: ["CO₂", "H₂O", "O₂", "NaCl"], c: 1 },
+  { p: 0, q: "Which gas do humans need to breathe to survive?", a: ["Nitrogen", "Hydrogen", "Oxygen", "Carbon dioxide"], c: 2 },
+  { p: 0, q: "What happens when ice melts?", a: ["It changes into gas.", "It changes into liquid water.", "It changes into oxygen.", "It disappears."], c: 1 },
+  { p: 0, q: "Which acid is naturally found in lemons?", a: ["Sulfuric acid", "Hydrochloric acid", "Citric acid", "Nitric acid"], c: 2 },
+  { p: 0, q: "What is the chemical name of table salt?", a: ["Sodium chloride", "Calcium carbonate", "Sodium hydroxide", "Carbon dioxide"], c: 0 },
+  { p: 0, q: "Which gas makes balloons float?", a: ["Oxygen", "Carbon dioxide", "Helium", "Hydrogen"], c: 2 },
+  { p: 1, q: "What is the smallest unit of an element that retains its chemical properties?", a: ["Molecule", "Atom", "Cell", "Compound"], c: 1 },
+  { p: 1, q: "What is the chemical symbol for gold?", a: ["Go", "Gd", "Au", "Ag"], c: 2 },
+  { p: 1, q: "Which element is found in the graphite used in pencils?", a: ["Carbon", "Sulfur", "Iron", "Calcium"], c: 0 },
+  { p: 1, q: "Which metal is liquid at room temperature?", a: ["Iron", "Copper", "Aluminium", "Mercury"], c: 3 },
+  { p: 1, q: "Which particles are found in the nucleus of an atom?", a: ["Electrons and protons", "Protons and neutrons", "Electrons and neutrons", "Only electrons"], c: 1 },
+  { p: 2, q: "What happens when iron reacts with oxygen and water over time?", a: ["It melts.", "It rusts.", "It evaporates.", "It freezes."], c: 1 },
+  { p: 2, q: "What gas is produced when vinegar reacts with baking soda?", a: ["Oxygen", "Hydrogen", "Carbon dioxide", "Nitrogen"], c: 2 },
+  { p: 2, q: "Which of these is a chemical change?", a: ["Melting ice", "Cutting paper", "Breaking glass", "Burning wood"], c: 3 },
+  { p: 2, q: "What is formed when sulphur dioxide reacts with water?", a: ["Sulphuric acid", "Sulphurous acid", "Hydrochloric acid", "Nitric acid"], c: 1 },
+  { p: 2, q: "What is the pH value of pure water at room temperature?", a: ["1", "3", "7", "14"], c: 2 },
+  { p: 3, q: "Which gas do plants absorb during photosynthesis?", a: ["Oxygen", "Carbon dioxide", "Hydrogen", "Nitrogen"], c: 1 },
+  { p: 3, q: "Which substance can be used to remove limescale from a kettle?", a: ["Vinegar", "Cooking oil", "Sugar", "Salt"], c: 0 },
+  { p: 3, q: "Which of these substances is alkaline (basic)?", a: ["Lemon juice", "Vinegar", "Baking soda", "Orange juice"], c: 2 },
+  { p: 3, q: "Why should we never mix bleach with vinegar?", a: ["It produces harmless water.", "It can release toxic chlorine gas.", "It produces oxygen.", "It makes the mixture freeze."], c: 1 },
+];
+function samples() {
+  return [
+    { id: "sample-champion", title: "Chemistry Champion – 20 questions", updated: Date.now(),
+      qs: QUESTIONS.map((x) => ({ t: "mc", q: x.q, a: x.a.slice(), c: x.c, topic: PARTS[x.p] })) },
+    { id: "sample-types", title: "Demo – all question types", updated: Date.now(), qs: [
+      { t: "tf", q: "Sodium chloride is an ionic compound.", a: ["True", "False"], c: 0, topic: "Bonding" },
+      { t: "tf", q: "Electrons are found in the nucleus of an atom.", a: ["True", "False"], c: 1, topic: "Atomic structure" },
+      { t: "num", q: "How many protons are there in an atom of carbon?", v: 6, tol: 0, topic: "Atomic structure" },
+      { t: "num", q: "What is the relative formula mass (Mr) of H₂O? (Ar: H = 1, O = 16)", v: 18, tol: 0, time: 30, topic: "Moles" },
+      { t: "gap", q: "The chemical symbol for sodium is ___.", acc: ["Na"], cs: true, time: 30, topic: "Elements" },
+      { t: "gap", q: "Rust forms when iron reacts with oxygen and ___.", acc: ["water", "H2O", "moisture"], time: 30, topic: "Reactions" },
+      { t: "mc", q: "Which state of matter has a fixed volume but no fixed shape?", a: ["Solid", "Liquid", "Gas"], c: 1, topic: "States of matter" },
+    ] },
+  ];
+}
+
+/* ===================== QUESTION MODEL =====================
+   { t: "mc" | "tf" | "num" | "gap", q: text,
+     mc/tf: a: [answers], c: index of the correct one
+     num:   v: correct number, tol: allowed ± difference
+     gap:   acc: [accepted answers], cs: case-sensitive?
+     optional: topic, ref (book page), time (seconds) }                       */
+const TYPES = { mc: "Multiple choice", tf: "True / False", num: "Number answer", gap: "Gap fill" };
+const SHORT = { mc: "MC", tf: "T/F", num: "Number", gap: "Gap fill" };
+const L = ["A", "B", "C", "D"];
+const isChoice = (Q) => Q.t === "mc" || Q.t === "tf";
+const uid = () => "z" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function parseNum(s) {
+  if (typeof s === "number") return isFinite(s) ? s : null;
+  const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(/−/g, "-").replace(",", ".");
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return null;
+  const x = parseFloat(t);
+  return isFinite(x) ? x : null;
+}
+// "H₂O", "h2o " and "H2O." all compare equal (subscripts become digits); case kept only if asked
+function norm(s, cs) {
+  let t = String(s == null ? "" : s).normalize("NFKC").trim().replace(/\s+/g, " ").replace(/[.!]+$/, "");
+  return cs ? t : t.toLowerCase();
+}
+function grade(Q, a) {
+  if (!a) return false;
+  if (isChoice(Q)) return a.c === Q.c;
+  if (Q.t === "num") { const x = parseNum(a.v); return x !== null && Math.abs(x - Q.v) <= (Q.tol || 0) + 1e-9; }
+  if (Q.t === "gap") { const n = norm(a.v, Q.cs); return n !== "" && Q.acc.some((s) => norm(s, Q.cs) === n); }
+  return false;
+}
+function ansText(Q) {
+  if (isChoice(Q)) return L[Q.c] + " – " + Q.a[Q.c];
+  if (Q.t === "num") return String(Q.v) + (Q.tol ? " (± " + Q.tol + ")" : "");
+  return Q.acc.join(" / ");
+}
+const pub = (Q) => { const o = { t: Q.t, q: Q.q }; if (isChoice(Q)) o.a = Q.a; if (Q.topic) o.topic = Q.topic; return o; };
+const refText = (r) => (!r ? "" : "📖 " + (/^\d+([–-]\d+)?$/.test(String(r).trim()) ? "Coursebook p. " + r : r));
+
+// editing copy: fixed 4 option slots, answers as one text field
+function toEdit(q) {
+  const e = { t: TYPES[q.t] ? q.t : "mc", q: q.q || "", topic: q.topic || "", ref: q.ref || "", time: q.time || "" };
+  e.c = Number.isInteger(q.c) ? q.c : 0;
+  if (e.t === "mc") { e.a = (q.a || []).slice(0, 4).map((s) => String(s)); while (e.a.length < 4) e.a.push(""); }
+  if (e.t === "tf") e.a = ["True", "False"];
+  e.v = q.v == null ? "" : String(q.v);
+  e.tol = q.tol ? String(q.tol) : "";
+  e.accT = (q.acc || []).join(" | ");
+  e.cs = !!q.cs;
+  return e;
+}
+function cleanQ(e) {
+  const o = { t: e.t, q: String(e.q || "").trim() };
+  if (e.t === "mc") {
+    const pairs = e.a.map((s, k) => [String(s || "").trim(), k]).filter((p) => p[0]);
+    o.a = pairs.map((p) => p[0]);
+    o.c = pairs.findIndex((p) => p[1] === +e.c);
+  } else if (e.t === "tf") { o.a = ["True", "False"]; o.c = +e.c === 1 ? 1 : 0; }
+  else if (e.t === "num") { o.v = parseNum(e.v); o.tol = Math.abs(parseNum(e.tol) || 0); }
+  else if (e.t === "gap") { o.acc = String(e.accT || "").split("|").map((s) => s.trim()).filter(Boolean); if (e.cs) o.cs = true; }
+  if (String(e.topic || "").trim()) o.topic = String(e.topic).trim();
+  if (String(e.ref || "").trim()) o.ref = String(e.ref).trim();
+  const tm = parseInt(e.time, 10); if (tm >= 5 && tm <= 300) o.time = tm;
+  return o;
+}
+function validate(o) {
+  if (!o.q) return "Write the question text.";
+  if (o.t === "mc" && o.a.length < 2) return "Give at least two answers.";
+  if (o.t === "mc" && o.c < 0) return "Tick the correct answer (it must not be empty).";
+  if (o.t === "num" && o.v === null) return "Enter the correct number (e.g. 18 or 0.25).";
+  if (o.t === "gap" && !o.acc.length) return "Enter at least one accepted answer.";
+  return "";
+}
+const fix = (q) => cleanQ(toEdit(q));
+
+/* ===================== LIBRARY (saved in this browser) ===================== */
+const LIB_KEY = "chemquiz-library-v1";
+let LIB = [], LIB_OK = true;
+function loadLib() {
+  try { const v = JSON.parse(localStorage.getItem(LIB_KEY)); if (Array.isArray(v)) return v; } catch (e) {}
+  return null;
+}
+function saveLib() {
+  try { localStorage.setItem(LIB_KEY, JSON.stringify(LIB)); LIB_OK = true; } catch (e) { LIB_OK = false; }
+  return LIB_OK;
+}
+
+const SHAPES = {   // chemistry icons: hexagon ring, droplet, atom, flask
+  A: '<svg viewBox="0 0 24 24"><path d="M12 2 21 7v10l-9 5-9-5V7z"/></svg>',
+  B: '<svg viewBox="0 0 24 24"><path d="M12 2c4 5.5 7 9.2 7 12.5A7 7 0 0 1 5 14.5C5 11.2 8 7.5 12 2z"/></svg>',
+  C: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="#fff" stroke-width="1.8"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="#fff" stroke-width="1.8" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="#fff" stroke-width="1.8" transform="rotate(-60 12 12)"/></svg>',
+  D: '<svg viewBox="0 0 24 24"><path d="M9 2h6v2h-1v5l6 10.5A2 2 0 0 1 18.3 22H5.7A2 2 0 0 1 4 19.5L10 9V4H9z"/></svg>',
+};
+
+/* ===================== STORE: Firebase or demo (BroadcastChannel) ===================== */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const TS = { ".sv": "timestamp" };
+
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+
+function urlConfig() {
+  try { const c = new URLSearchParams(location.search).get("cfg"); return c ? JSON.parse(atob(c)) : null; } catch (e) { return null; }
+}
+
+async function makeStore() {
+  const cfg = FIREBASE_CONFIG || urlConfig();
+  if (cfg) {
+    await loadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+    await loadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js");
+    firebase.initializeApp(cfg);
+    const db = firebase.database();
+    let offset = 0;
+    db.ref(".info/serverTimeOffset").on("value", (s) => (offset = s.val() || 0));
+    const conv = (v) => JSON.parse(JSON.stringify(v), (k, x) => (x && x[".sv"] === "timestamp" ? firebase.database.ServerValue.TIMESTAMP : x));
+    return {
+      mode: "live",
+      set: (p, v) => db.ref(p).set(conv(v)),
+      update: (p, v) => db.ref(p).update(conv(v)),
+      remove: (p) => db.ref(p).remove(),
+      get: async (p) => (await db.ref(p).get()).val(),
+      on: (p, cb) => { const r = db.ref(p); const h = (s) => cb(s.val()); r.on("value", h); return () => r.off("value", h); },
+      now: () => Date.now() + offset,
+    };
+  }
+  // ---- demo store: tabs of the same browser share one tree ----
+  const ch = "BroadcastChannel" in window ? new BroadcastChannel("chemquiz-demo") : null;
+  let tree = {};
+  try { tree = JSON.parse(localStorage.getItem("chemquiz-demo") || "{}"); } catch (e) {}
+  const subs = new Set();
+  const parts = (p) => p.split("/").filter(Boolean);
+  const getAt = (p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), tree);
+  const fix = (v) => JSON.parse(JSON.stringify(v), (k, x) => (x && x[".sv"] === "timestamp" ? Date.now() : x));
+  function setAt(p, v) {
+    const ks = parts(p); let o = tree;
+    ks.slice(0, -1).forEach((k) => { if (typeof o[k] !== "object" || o[k] === null) o[k] = {}; o = o[k]; });
+    if (v === null || v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = v;
+  }
+  function notify(p) {
+    try { localStorage.setItem("chemquiz-demo", JSON.stringify(tree)); } catch (e) {}
+    subs.forEach((s) => { if (p.startsWith(s.p) || s.p.startsWith(p)) s.cb(clone(getAt(s.p))); });
+  }
+  const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
+  function apply(op) {
+    if (op.t === "set") setAt(op.p, op.v);
+    if (op.t === "update") Object.entries(op.v).forEach(([k, v]) => setAt(op.p + "/" + k, v));
+    notify(op.p);
+  }
+  if (ch) ch.onmessage = (e) => {
+    if (e.data.t === "sync?") ch.postMessage({ t: "sync!", tree });
+    else if (e.data.t === "sync!") { if (JSON.stringify(e.data.tree).length > JSON.stringify(tree).length) { tree = e.data.tree; notify(""); } }
+    else apply(e.data);
+  };
+  if (ch) ch.postMessage({ t: "sync?" });
+  const send = (op) => { apply(op); if (ch) ch.postMessage(op); return Promise.resolve(); };
+  return {
+    mode: "demo",
+    set: (p, v) => send({ t: "set", p, v: fix(v) }),
+    update: (p, v) => send({ t: "update", p, v: fix(v) }),
+    remove: (p) => send({ t: "set", p, v: null }),
+    get: async (p) => clone(getAt(p)),
+    on: (p, cb) => { const s = { p, cb }; subs.add(s); setTimeout(() => cb(clone(getAt(p))), 0); return () => subs.delete(s); },
+    now: () => Date.now(),
+  };
+}
+
+/* ===================== UI helpers ===================== */
+const SCREENS = ["home", "hLibrary", "hEditor", "hSetup", "hLobby", "hQuestion", "hReveal", "hBoard", "hFinal", "hResults", "player"];
+function show(id) { SCREENS.forEach((s) => ($(s).hidden = s !== id)); window.scrollTo(0, 0); }
+
+let actx = null;
+function tone(f, d, type = "triangle", v = 0.12, delay = 0) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
+    o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + 0.05);
+  } catch (e) {}
+}
+const sfx = {
+  join: () => tone(880, 0.15), tick: () => tone(1200, 0.05, "square", 0.04),
+  end: () => { tone(523, 0.2); tone(392, 0.4, "triangle", 0.12, 0.15); },
+  fanfare: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.4, "triangle", 0.14, i * 0.15)),
+};
+
+/* background: drifting ball-and-stick molecules (water, CO2, O2) */
+(function bg() {
+  const cv = $("bgfx"), ctx = cv.getContext("2d");
+  const mols = Array.from({ length: 14 }, (_, i) => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random(), r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.004, vy: 0.00008 + Math.random() * 0.00015, k: i % 3 }));
+  function atom(x, y, r, col) { const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r); g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(0.35, col); g.addColorStop(1, "rgba(0,0,0,.25)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  function draw() {
+    cv.width = innerWidth; cv.height = innerHeight; ctx.clearRect(0, 0, cv.width, cv.height); ctx.globalAlpha = 0.16;
+    mols.forEach((m) => {
+      m.y -= m.vy; m.r += m.vr; if (m.y < -0.1) { m.y = 1.1; m.x = Math.random(); }
+      const x = m.x * cv.width, y = m.y * cv.height, s = 18 * m.s;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(m.r);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
+      if (m.k === 0) { ctx.beginPath(); ctx.moveTo(-s * 1.2, s); ctx.lineTo(0, 0); ctx.lineTo(s * 1.2, s); ctx.stroke(); atom(-s * 1.2, s, s * 0.6, "#ddd"); atom(s * 1.2, s, s * 0.6, "#ddd"); atom(0, 0, s, "#e8453c"); }
+      else if (m.k === 1) { ctx.beginPath(); ctx.moveTo(-s * 2, 0); ctx.lineTo(s * 2, 0); ctx.stroke(); atom(-s * 1.9, 0, s * 0.9, "#e8453c"); atom(s * 1.9, 0, s * 0.9, "#e8453c"); atom(0, 0, s, "#333"); }
+      else { atom(-s * 0.7, 0, s * 0.9, "#2f6fe0"); atom(s * 0.7, 0, s * 0.9, "#2f6fe0"); }
+      ctx.restore();
+    });
+    requestAnimationFrame(draw);
+  }
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) draw();
+})();
+
+/* ===================== LIBRARY SCREEN ===================== */
+function libMsg(text, err) { const m = $("libMsg"); m.hidden = !text; m.textContent = text || ""; m.classList.toggle("err", !!err); }
+function typeTags(z) {
+  const n = {}; z.qs.forEach((q) => (n[q.t] = (n[q.t] || 0) + 1));
+  return Object.keys(TYPES).filter((t) => n[t]).map((t) => `<span class="tag">${SHORT[t]} ${n[t]}</span>`).join("");
+}
+function renderLib() {
+  $("libList").innerHTML = LIB.length ? LIB.map((z) => `<div class="qzrow"><div><h3>${esc(z.title)}</h3>
+      <div class="meta">${z.qs.length} question${z.qs.length === 1 ? "" : "s"} &nbsp;${typeTags(z)} · edited ${new Date(z.updated || Date.now()).toLocaleDateString()}</div></div>
+      <div class="acts">
+        <button class="btn gold sm" data-act="play" data-id="${z.id}">Play</button>
+        <a class="btn light sm" href="champion/?quiz=${encodeURIComponent(z.id)}" target="_blank" rel="noopener" title="Play as the single-screen Chemistry Champion game (multiple-choice and true/false questions)" style="text-decoration:none;">🏆 Champion</a>
+        <button class="btn line sm" data-act="edit" data-id="${z.id}">Edit</button>
+        <button class="btn line sm" data-act="copy" data-id="${z.id}">Copy</button>
+        <button class="btn line sm" data-act="xlsx" data-id="${z.id}" title="Download as an Excel file">Excel</button>
+        <button class="btn line sm" data-act="json" data-id="${z.id}" title="Download as a backup file">JSON</button>
+        <button class="btn danger sm" data-act="del" data-id="${z.id}">Delete</button>
+      </div></div>`).join("")
+    : '<div class="card" style="text-align:center;">No quizzes yet. Create one, import an Excel file, or restore the sample quizzes.</div>';
+  if (!LIB_OK) libMsg("This browser is not letting the app save. Your changes will be lost when you close the page; download your quizzes as Excel or JSON.", true);
+}
+function onLibClick(e) {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const z = LIB.find((x) => x.id === b.dataset.id); if (!z) return;
+  libMsg("");
+  const act = b.dataset.act;
+  if (act === "play") choosePlay(z);
+  else if (act === "edit") openEditor(z);
+  else if (act === "copy") { const c = JSON.parse(JSON.stringify(z)); c.id = uid(); c.title = z.title + " (copy)"; c.updated = Date.now(); LIB.splice(LIB.indexOf(z) + 1, 0, c); saveLib(); renderLib(); libMsg(`Copied “${z.title}”.`); }
+  else if (act === "json") download(new Blob([JSON.stringify({ app: "ChemQuiz Live", version: 1, quizzes: [z] }, null, 2)], { type: "application/json" }), fileName(z.title) + ".json");
+  else if (act === "xlsx") exportXlsx(z).catch((err) => libMsg("Excel export failed: " + err.message, true));
+  else if (act === "del") { if (confirm(`Delete the quiz “${z.title}”? This cannot be undone.`)) { LIB.splice(LIB.indexOf(z), 1); saveLib(); renderLib(); libMsg(`Deleted “${z.title}”.`); } }
+}
+const fileName = (s) => (String(s).replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "_").slice(0, 60) || "quiz");
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+
+/* ===================== EDITOR ===================== */
+const E = { id: null, title: "", qs: [], dirty: false };
+function openEditor(z) {
+  E.id = z ? z.id : uid(); E.title = z ? z.title : ""; E.qs = z ? z.qs.map(toEdit) : [toEdit({ t: "mc" })]; E.dirty = false;
+  $("edTitle").value = E.title; edMsg("");
+  renderEditor(); show("hEditor");
+  if (!z) $("edTitle").focus();
+}
+function edMsg(t) { $("edMsg").hidden = !t; $("edMsg").textContent = t || ""; }
+function qCard(q, i) {
+  const n = E.qs.length;
+  let body = "";
+  if (q.t === "mc") body = `<div class="opts">${q.a.map((s, k) => `<label class="opt"><input type="radio" name="c${i}" data-f="c" value="${k}" ${+q.c === k ? "checked" : ""} aria-label="Answer ${L[k]} is correct"><span class="ol ${L[k]}">${L[k]}</span><input data-f="a" data-k="${k}" value="${esc(s)}" placeholder="Answer ${L[k]}${k > 1 ? " (optional)" : ""}"></label>`).join("")}</div>
+      <div class="hint">Tick the correct answer. Leave C or D empty for a 2- or 3-answer question.</div>`;
+  else if (q.t === "tf") body = `<div class="frow">${["True", "False"].map((s, k) => `<label class="chk"><input type="radio" name="c${i}" data-f="c" value="${k}" ${+q.c === k ? "checked" : ""}>&nbsp;${s} is correct</label>`).join("")}</div>`;
+  else if (q.t === "num") body = `<div class="frow"><label>Correct number<input data-f="v" inputmode="decimal" value="${esc(q.v)}" placeholder="e.g. 18"></label>
+      <label class="narrow">± Tolerance<input data-f="tol" inputmode="decimal" value="${esc(q.tol)}" placeholder="0"></label></div>
+      <div class="hint">Students type a number. A tolerance of 0.5 accepts 17.5 to 18.5. Decimal comma or point both work.</div>`;
+  else body = `<div class="frow"><label>Accepted answers<input data-f="accT" value="${esc(q.accT)}" placeholder="e.g. water | H2O | moisture"></label>
+      <label class="chk narrow"><input type="checkbox" data-f="cs" ${q.cs ? "checked" : ""}>&nbsp;Case-sensitive</label></div>
+      <div class="hint">Separate answers with |. Spaces and a final full stop are ignored, and H₂O = H2O. Tick case-sensitive for symbols like Co / CO.</div>`;
+  return `<div class="qcard" data-i="${i}">
+    <div class="qc-head"><span class="qn">Q${i + 1}</span>
+      <select data-f="t" aria-label="Question type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === q.t ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <span class="sp"></span>
+      <button class="ib" data-act="up" ${i === 0 ? "disabled" : ""} title="Move up">↑</button>
+      <button class="ib" data-act="down" ${i === n - 1 ? "disabled" : ""} title="Move down">↓</button>
+      <button class="ib" data-act="dup" title="Duplicate">Duplicate</button>
+      <button class="ib del" data-act="del" title="Delete">Delete</button></div>
+    <textarea data-f="q" rows="2" placeholder="Question text${q.t === "gap" ? ", e.g. The symbol for sodium is ___." : ""}">${esc(q.q)}</textarea>
+    ${body}
+    <div class="frow"><label>Topic (optional)<input data-f="topic" value="${esc(q.topic)}" placeholder="e.g. 4.2 Chemical equations"></label>
+      <label class="narrow">Book page<input data-f="ref" value="${esc(q.ref)}" placeholder="e.g. 85"></label>
+      <label class="narrow">Time (s)<input data-f="time" inputmode="numeric" value="${esc(q.time)}" placeholder="game"></label></div>
+    <div class="qc-err"></div></div>`;
+}
+function renderEditor() {
+  $("edList").innerHTML = E.qs.map(qCard).join("");
+  $("edEmpty").hidden = E.qs.length > 0;
+}
+function edField(e) {
+  const el = e.target, card = el.closest(".qcard"), f = el.dataset.f;
+  if (!card || !f) return;
+  const i = +card.dataset.i, q = E.qs[i];
+  E.dirty = true;
+  if (f === "t") {
+    if (e.type !== "change") return;
+    const t = el.value, keep = { q: q.q, topic: q.topic, ref: q.ref, time: q.time };
+    let nq = toEdit({ t });
+    if (t === "mc" && q.t === "tf") { nq.a = ["True", "False", "", ""]; nq.c = q.c; }
+    if (t === "mc" && q.t === "mc") nq = q;
+    if (t === "tf") nq.c = +q.c === 1 ? 1 : 0;
+    if ((t === "num" || t === "gap") && q.t === "num") nq.v = q.v, nq.tol = q.tol;
+    if (t === "gap" && q.t !== "gap") nq.accT = q.t === "num" ? q.v : "";
+    E.qs[i] = Object.assign(nq, keep, { t });
+    renderEditor();
+    return;
+  }
+  if (f === "a") q.a[+el.dataset.k] = el.value;
+  else if (f === "c") q.c = +el.value;
+  else if (f === "cs") q.cs = el.checked;
+  else q[f] = el.value;
+  card.classList.remove("err"); card.querySelector(".qc-err").textContent = "";
+}
+function edClick(e) {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const i = +b.closest(".qcard").dataset.i, act = b.dataset.act;
+  if (act === "del" && (E.qs[i].q.trim() && !confirm(`Delete question ${i + 1}?`))) return;
+  if (act === "up" && i > 0) E.qs.splice(i - 1, 0, E.qs.splice(i, 1)[0]);
+  if (act === "down" && i < E.qs.length - 1) E.qs.splice(i + 1, 0, E.qs.splice(i, 1)[0]);
+  if (act === "dup") E.qs.splice(i + 1, 0, JSON.parse(JSON.stringify(E.qs[i])));
+  if (act === "del") E.qs.splice(i, 1);
+  E.dirty = true;
+  renderEditor();
+  const to = act === "up" ? i - 1 : act === "down" || act === "dup" ? i + 1 : -1;
+  if (to >= 0 && $("edList").children[to]) $("edList").children[to].scrollIntoView({ block: "nearest" });
+}
+function addQuestion(t) {
+  E.qs.push(toEdit({ t })); E.dirty = true; renderEditor();
+  const card = $("edList").lastElementChild;
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.querySelector("textarea").focus({ preventScroll: true });
+}
+function saveEditor() {
+  E.title = $("edTitle").value.trim();
+  const cleaned = E.qs.map(cleanQ);
+  let bad = 0, first = -1;
+  cleaned.forEach((o, i) => {
+    const err = validate(o), card = $("edList").children[i];
+    card.classList.toggle("err", !!err); card.querySelector(".qc-err").textContent = err;
+    if (err) { bad++; if (first < 0) first = i; }
+  });
+  if (!E.title) { edMsg("Give the quiz a title."); $("edTitle").focus(); return; }
+  if (!cleaned.length) { edMsg("Add at least one question."); return; }
+  if (bad) { edMsg(`Fix ${bad} question${bad > 1 ? "s" : ""} marked in red, then save again.`); $("edList").children[first].scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const z = { id: E.id, title: E.title, qs: cleaned, updated: Date.now() };
+  const k = LIB.findIndex((x) => x.id === E.id);
+  if (k >= 0) LIB[k] = z; else LIB.unshift(z);
+  saveLib(); E.dirty = false;
+  renderLib(); show("hLibrary"); libMsg(`Saved “${z.title}” (${z.qs.length} questions).`);
+}
+function cancelEditor() {
+  if (E.dirty && !confirm("Leave without saving? Your changes will be lost.")) return;
+  show("hLibrary");
+}
+
+/* ===================== IMPORT / EXPORT ===================== */
+const HEADER = ["Type", "Question", "Option A", "Option B", "Option C", "Option D", "Answer", "Tolerance", "Case sensitive", "Time (s)", "Topic", "Page"];
+let xlsxReady = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return (xlsxReady = xlsxReady || loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js").catch((e) => { xlsxReady = null; throw new Error("could not load the Excel tool (check the internet connection)"); }));
+}
+function quizRows(z) {
+  return [HEADER, ...z.qs.map((q) => [q.t, q.q, ...(q.t === "mc" ? [0, 1, 2, 3].map((k) => q.a[k] || "") : ["", "", "", ""]),
+    isChoice(q) ? (q.t === "tf" ? q.a[q.c] : L[q.c]) : q.t === "num" ? q.v : q.acc.join(" | "),
+    q.t === "num" && q.tol ? q.tol : "", q.cs ? "yes" : "", q.time || "", q.topic || "", q.ref || ""])];
+}
+function sheetFrom(rows, widths) { const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = widths.map((w) => ({ wch: w })); return ws; }
+const WIDTHS = [8, 60, 22, 22, 22, 22, 22, 10, 14, 9, 24, 8];
+async function exportXlsx(z) {
+  await loadXlsx();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheetFrom(quizRows(z), WIDTHS), "Questions");
+  XLSX.utils.book_append_sheet(wb, sheetFrom(HELP_ROWS, [18, 100]), "Help");
+  XLSX.writeFile(wb, fileName(z.title) + ".xlsx");
+}
+const HELP_ROWS = [
+  ["Column", "What to write"],
+  ["Type", "mc = multiple choice · tf = true/false · num = number answer · gap = gap fill (students type a word)"],
+  ["Question", "The question text. For gap fill, use ___ where the missing word goes."],
+  ["Option A–D", "Only for mc. 2 to 4 answers; leave C and D empty if not needed."],
+  ["Answer", "mc: the letter (A, B, C or D) · tf: True or False · num: the number · gap: every accepted answer, separated by |  (e.g. water | H2O)"],
+  ["Tolerance", "Only for num (optional): accepted difference, e.g. 0.5"],
+  ["Case sensitive", "Only for gap (optional): write yes if capitals matter (Co vs CO)"],
+  ["Time (s)", "Optional: seconds for this question (otherwise the game setting is used)"],
+  ["Topic / Page", "Optional: topic name and coursebook page, shown after the answer"],
+  ["", "Keep the first row (the column names). One question per row. Import the file in ChemQuiz Live → My quizzes → Import file."],
+];
+async function downloadTemplate() {
+  await loadXlsx();
+  const ex = { title: "Template", qs: [
+    { t: "mc", q: "What is the chemical formula of water?", a: ["CO₂", "H₂O", "O₂", "NaCl"], c: 1, topic: "Everyday chemistry" },
+    { t: "tf", q: "Sodium chloride is an ionic compound.", a: ["True", "False"], c: 0, topic: "Bonding" },
+    { t: "num", q: "What is the relative formula mass (Mr) of H₂O? (Ar: H = 1, O = 16)", v: 18, tol: 0, time: 30, topic: "Moles" },
+    { t: "gap", q: "The chemical symbol for sodium is ___.", acc: ["Na"], cs: true, time: 30, topic: "Elements", ref: "45" },
+    { t: "gap", q: "Rust forms when iron reacts with oxygen and ___.", acc: ["water", "H2O", "moisture"], topic: "Reactions" },
+  ] };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheetFrom(quizRows(ex), WIDTHS), "Questions");
+  XLSX.utils.book_append_sheet(wb, sheetFrom(HELP_ROWS, [18, 100]), "Help");
+  XLSX.writeFile(wb, "ChemQuiz_template.xlsx");
+}
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/)[0];
+  const d = [",", ";", "\t"].map((c) => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === d) { row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += ch;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+function typeOf(s) {
+  s = String(s || "").trim().toLowerCase();
+  if (!s) return null;
+  if (/^(tf|t\/f|true|true\/false|true-false|yes\/no)/.test(s)) return "tf";
+  if (/^(mc|multiple|choice|quiz)/.test(s)) return "mc";
+  if (/^(num|number|numeric|n$)/.test(s)) return "num";
+  if (/^(gap|fill|text|word|type|g$)/.test(s)) return "gap";
+  return "x";
+}
+function rowsToQuiz(rows, title) {
+  rows = rows.map((r) => r.map((c) => (c == null ? "" : String(c)))).filter((r) => r.some((c) => c.trim()));
+  if (!rows.length) throw new Error("the file is empty");
+  const h = rows[0].map((c) => c.trim().toLowerCase());
+  const find = (...keys) => { const k = h.findIndex((c) => keys.some((x) => (x instanceof RegExp ? x.test(c) : c === x))); return k < 0 ? null : k; };
+  const ix = { t: find("type"), q: find(/^question/), a: find("option a", "a", "answer a", "answer 1"), b: find("option b", "b", "answer b", "answer 2"),
+    c: find("option c", "c", "answer c", "answer 3"), d: find("option d", "d", "answer d", "answer 4"),
+    ans: find("answer", "correct", "correct answer", /^correct/), tol: find(/^toler/), cs: find(/^case/), time: find(/^time/), topic: find("topic", "part", "section"), ref: find(/^page/, "ref", "reference") };
+  if (ix.q === null) throw new Error('the first row must contain the column names (at least "Question"); download the template to see the layout');
+  const qs = [], skipped = [];
+  rows.slice(1).forEach((r, n) => {
+    const g = (k) => (ix[k] === null ? "" : (r[ix[k]] || "").trim());
+    const opts = [g("a"), g("b"), g("c"), g("d")], ans = g("ans");
+    let t = typeOf(g("t"));
+    if (t === "x") { skipped.push(n + 2); return; }
+    if (!t) t = opts.some(Boolean) ? "mc" : /^(true|false)$/i.test(ans) ? "tf" : parseNum(ans) !== null ? "num" : "gap";
+    const e = toEdit({ t }); e.q = g("q"); e.topic = g("topic"); e.ref = g("ref"); e.time = g("time");
+    if (t === "mc") {
+      e.a = opts;
+      let c = /^[a-d]$/i.test(ans) ? "abcd".indexOf(ans.toLowerCase()) : /^[1-4]$/.test(ans) ? +ans - 1 : opts.findIndex((o) => o && norm(o) === norm(ans));
+      e.c = c < 0 ? 9 : c;
+    } else if (t === "tf") e.c = /^(t|true|yes|y|1|да|точно|tocno|točno|vistina|вистина)$/i.test(ans) ? 0 : 1;
+    else if (t === "num") { e.v = ans; e.tol = g("tol"); }
+    else { e.accT = ans; e.cs = /^(y|yes|true|1|x|да)$/i.test(g("cs")); }
+    qs.push(cleanQ(e));
+  });
+  if (!qs.length) throw new Error("no questions found under the header row");
+  return { quiz: { id: uid(), title: title || "Imported quiz", qs, updated: Date.now() }, skipped };
+}
+function jsonToQuizzes(text) {
+  const o = JSON.parse(text);
+  const arr = Array.isArray(o) ? (o.length && (o[0].qs || o[0].questions) ? o : [{ title: "Imported quiz", qs: o }]) : o.quizzes || [o];
+  return arr.map((z) => ({ id: uid(), title: String(z.title || "Imported quiz"), updated: Date.now(),
+    qs: (z.qs || z.questions || []).map((q) => (q.t ? fix(q) : fix({ t: "mc", q: q.q, a: q.a, c: q.c, topic: q.topic || (q.p != null ? PARTS[q.p] : "") }))) }))
+    .filter((z) => z.qs.length);
+}
+async function importFiles(files) {
+  const notes = [], errs = [];
+  for (const f of files) {
+    const base = f.name.replace(/\.[^.]+$/, "").replace(/_/g, " ");
+    try {
+      let got = [];
+      if (/\.json$/i.test(f.name)) got = jsonToQuizzes(await f.text());
+      else {
+        let rows;
+        if (/\.xlsx?$/i.test(f.name)) {
+          await loadXlsx();
+          const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+          const ws = wb.Sheets["Questions"] || wb.Sheets[wb.SheetNames[0]];
+          rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
+        } else rows = parseCSV(await f.text());
+        const r = rowsToQuiz(rows, base);
+        got = [r.quiz];
+        if (r.skipped.length) notes.push(`${f.name}: skipped row${r.skipped.length > 1 ? "s" : ""} ${r.skipped.join(", ")} (unknown type)`);
+      }
+      if (!got.length) throw new Error("no quizzes found in the file");
+      got.forEach((z) => {
+        LIB.unshift(z);
+        const bad = z.qs.filter((q) => validate(q)).length;
+        notes.unshift(`Imported “${z.title}” (${z.qs.length} questions)` + (bad ? ` – ${bad} need fixing: open Edit` : ""));
+      });
+    } catch (err) { errs.push(`${f.name}: ${err.message}`); }
+  }
+  saveLib(); renderLib();
+  libMsg([...errs, ...notes].join(" · "), errs.length > 0);
+}
+
+/* ===================== HOST ===================== */
+let S = null;         // store
+const H = { pin: null, quiz: null, qs: [], i: -1, limit: 20, curLimit: 20, players: {}, answers: {}, timerId: null, unsubA: null, history: [] };
+const RATINGS = [[0.9, "Chemistry Genius! 🥇"], [0.75, "Excellent!"], [0.6, "Very Good!"], [0.45, "Good!"], [0, "Keep Practising!"]];
+const rating = (n, tot) => RATINGS.find((r) => n / Math.max(1, tot) >= r[0] - 1e-9)[1];
+
+function genPin() { return String(Math.floor(100000 + Math.random() * 900000)); }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function choosePlay(z) {
+  const bad = z.qs.findIndex((q) => validate(q));
+  if (bad >= 0) { alert(`Question ${bad + 1} of “${z.title}” is not complete yet. Fix it in the editor first.`); openEditor(z); saveEditor(); return; }
+  H.quiz = z;
+  const n = z.qs.length;
+  $("setupQuiz").textContent = `${z.title} · ${n} question${n === 1 ? "" : "s"}`;
+  $("countSel").innerHTML = `<option value="${n}">All ${n} questions</option>` + [5, 10, 15, 20, 25, 30].filter((k) => k < n).map((k) => `<option value="${k}">${k} random questions</option>`).join("");
+  show("hSetup");
+}
+
+async function createGame() {
+  H.limit = +$("limitSel").value;
+  const all = H.quiz.qs, count = +$("countSel").value, mix = $("shuffleChk").checked;
+  let idx = all.map((_, i) => i);
+  if (count < all.length) { idx = shuffle(idx).slice(0, count); if (!mix) idx.sort((a, b) => a - b); }
+  else if (mix) shuffle(idx);
+  H.qs = idx.map((i) => all[i]);
+  H.pin = genPin(); H.i = -1; H.players = {}; H.history = [];
+  await S.set("games/" + H.pin, { state: "lobby", n: -1, total: H.qs.length, title: H.quiz.title, limit: H.limit, created: TS });
+  $("lobbyPin").textContent = H.pin; $("rPin").textContent = H.pin;
+  const base = location.origin + location.pathname;
+  const cfg = !FIREBASE_CONFIG && urlConfig() ? "&cfg=" + new URLSearchParams(location.search).get("cfg") : "";
+  const joinLink = base + "?pin=" + H.pin + cfg;
+  $("joinUrl").textContent = S.mode === "demo" ? "this page in another tab" : base.replace(/^https?:\/\//, "");
+  $("qr").innerHTML = "";
+  if (window.QRCode && S.mode === "live") new QRCode($("qr"), { text: joinLink, width: 240, height: 240, colorDark: "#170f3d", colorLight: "#ffffff" });
+  else $("qr").innerHTML = '<div style="color:#170f3d; font-weight:800; width:220px; text-align:center;">QR code appears<br>in live mode</div>';
+  if (H.unsubP) H.unsubP();
+  H.unsubP = S.on("games/" + H.pin + "/players", (v) => {
+    const before = Object.keys(H.players).length;
+    H.players = v || {};
+    const n = Object.keys(H.players).length;
+    if (n > before) sfx.join();
+    $("pCount").textContent = n;
+    $("pList").innerHTML = Object.values(H.players).map((p) => `<span class="chip">${esc(p.name)}</span>`).join("");
+    $("startBtn").disabled = n === 0;
+  });
+  show("hLobby");
+}
+
+function tileHTML(a) {
+  return a.map((t, k) => `<div class="tile ${L[k]}" data-k="${k}"><span class="sh">${SHAPES[L[k]]}</span><span>${L[k]}: ${esc(t)}</span></div>`).join("");
+}
+
+async function startQuestion() {
+  H.i++;
+  const Q = H.qs[H.i], lim = Q.time || H.limit;
+  H.curLimit = lim; H.answers = {};
+  await S.update("games/" + H.pin, { state: "question", n: H.i, limit: lim, qStart: TS, reveal: null, cur: pub(Q) });
+  $("hQnum").textContent = `Question ${H.i + 1} of ${H.qs.length}`;
+  $("hPart").textContent = Q.topic || TYPES[Q.t];
+  $("hPart").hidden = !Q.topic && Q.t === "mc";
+  $("hQtext").textContent = Q.q;
+  $("hTiles").className = isChoice(Q) ? "tiles" : "";
+  $("hTiles").innerHTML = isChoice(Q) ? tileHTML(Q.a) : `<div class="typebox">✏️ Type your answer on your phone${Q.t === "num" ? " (a number)" : ""}</div>`;
+  $("hAnsCount").textContent = "0";
+  $("hTimer").textContent = lim;
+  drawMolecule();
+  show("hQuestion");
+  const g = await S.get("games/" + H.pin);
+  const qStart = g.qStart;
+  if (H.unsubA) H.unsubA();
+  H.unsubA = S.on(`games/${H.pin}/answers/${H.i}`, (v) => {
+    H.answers = v || {};
+    const n = Object.keys(H.answers).length;
+    $("hAnsCount").textContent = n;
+    if (n > 0 && n >= Object.keys(H.players).length) endQuestion(qStart);
+  });
+  clearInterval(H.timerId);
+  let last = lim;
+  H.timerId = setInterval(() => {
+    const left = Math.max(0, lim - (S.now() - qStart) / 1000);
+    const s = Math.ceil(left);
+    $("hTimer").textContent = s;
+    $("hTimer").classList.toggle("low", left <= 5);
+    if (s < last && s <= 5 && s > 0) sfx.tick();
+    last = s;
+    if (left <= 0) endQuestion(qStart);
+  }, 150);
+  $("skipBtn").onclick = () => endQuestion(qStart);
+}
+
+let ending = false;
+async function endQuestion(qStart) {
+  if (ending || $("hQuestion").hidden) return;
+  ending = true;
+  clearInterval(H.timerId);
+  if (H.unsubA) { H.unsubA(); H.unsubA = null; }
+  sfx.end();
+  const Q = H.qs[H.i], lim = H.curLimit;
+  const answers = (await S.get(`games/${H.pin}/answers/${H.i}`)) || {};
+  const players = (await S.get(`games/${H.pin}/players`)) || {};
+  const counts = isChoice(Q) ? Q.a.map(() => 0) : null;
+  const tally = {};   // typed answers: normalised text -> {label, n, ok}
+  const upd = {}, round = {};
+  let nOk = 0, nTot = 0;
+  Object.entries(players).forEach(([pid, p]) => {
+    const a = answers[pid];
+    let pts = 0, streak = p.streak || 0;
+    const ok = grade(Q, a);
+    if (a) {
+      nTot++;
+      if (counts && a.c >= 0 && a.c < counts.length) counts[a.c]++;
+      if (!counts) { const k = norm(a.v, Q.cs) || "(empty)"; tally[k] = tally[k] || { label: String(a.v || "").trim().slice(0, 30) || "(empty)", n: 0, ok }; tally[k].n++; }
+    }
+    if (ok) {
+      nOk++;
+      const el = Math.min(Math.max((a.at - qStart) / 1000, 0), lim);
+      streak += 1;
+      pts = Math.round(1000 * (1 - el / lim / 2)) + Math.min(streak - 1, 5) * 100;
+    } else streak = 0;
+    upd[`players/${pid}/score`] = (p.score || 0) + pts;
+    upd[`players/${pid}/correct`] = (p.correct || 0) + (ok ? 1 : 0);
+    upd[`players/${pid}/streak`] = streak;
+    upd[`players/${pid}/last`] = { n: H.i, pts, ok, none: !a };
+    round[pid] = { pts, ok, c: a && a.c != null ? a.c : -1, v: a && a.v != null ? String(a.v) : null };
+  });
+  H.history[H.i] = { round };
+  upd.state = "reveal";
+  upd.reveal = { text: ansText(Q), nOk, nTot };
+  await S.update("games/" + H.pin, upd);
+  // host reveal screen
+  $("rQnum").textContent = `Question ${H.i + 1} of ${H.qs.length}`;
+  $("rQtext").textContent = Q.q;
+  const bar = (n, max, col, lab, w) => `<div class="bar" ${w ? 'style="width:clamp(130px,14vw,210px)"' : ""}><div class="n">${n}</div><div class="fill" style="background:${col}" data-h="${(n / max) * 100}"></div><div class="lab">${lab}</div></div>`;
+  if (counts) {
+    const max = Math.max(1, ...counts);
+    $("rChart").innerHTML = counts.map((n, k) => bar(n, max, `var(--${L[k].toLowerCase()})`, `${SHAPES[L[k]].replace("<svg", '<svg style="width:22px;height:22px;fill:#fff"')} ${L[k]} ${k === Q.c ? "✓" : ""}`)).join("");
+    $("rTiles").className = "tiles";
+    $("rTiles").innerHTML = tileHTML(Q.a);
+    [...$("rTiles").children].forEach((t, k) => { if (k === Q.c) { t.classList.add("right"); t.insertAdjacentHTML("beforeend", '<span class="tick">✓</span>'); } else t.classList.add("dim"); });
+  } else {
+    const wrong = Object.keys(players).length - nOk, max = Math.max(1, nOk, wrong);
+    $("rChart").innerHTML = bar(nOk, max, "var(--ok)", "✓ Correct", 1) + bar(wrong, max, "var(--bad)", "✗ Wrong", 1);
+    const top = Object.values(tally).sort((a, b) => b.n - a.n).slice(0, 10);
+    $("rTiles").className = "";
+    $("rTiles").innerHTML = `<div class="ansbig">✓ ${esc(ansText(Q))}</div>` +
+      (top.length ? `<div class="given">${top.map((t) => `<span class="chip ${t.ok ? "ok" : ""}">${esc(t.label)} × ${t.n}</span>`).join("")}</div>` : "");
+  }
+  $("rRef").textContent = refText(Q.ref);
+  show("hReveal");
+  requestAnimationFrame(() => setTimeout(() => [...$("rChart").querySelectorAll(".fill")].forEach((f) => (f.style.height = Math.max(2, +f.dataset.h) + "%")), 50));
+  $("toBoardBtn").textContent = H.i === H.qs.length - 1 ? "Show final ranking" : "Show ranking";
+  ending = false;
+}
+
+function ranked(players) {
+  return Object.entries(players || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => (b.score || 0) - (a.score || 0) || (b.correct || 0) - (a.correct || 0) || a.name.localeCompare(b.name));
+}
+
+async function showBoard() {
+  const players = (await S.get(`games/${H.pin}/players`)) || {};
+  if (H.i === H.qs.length - 1) return showFinal(players);
+  await S.update("games/" + H.pin, { state: "board" });
+  const list = ranked(players);
+  $("bSub").textContent = `After question ${H.i + 1} of ${H.qs.length} · ${list.length} players`;
+  $("bList").innerHTML = list.slice(0, 8).map((p, k) => `<div class="row ${k === 0 ? "top1" : ""}"><span class="rk">${k + 1}</span><span>${esc(p.name)}${p.last && p.last.pts ? `<span class="gain">+${p.last.pts}</span>` : ""}</span><span class="pts">${p.score || 0}</span></div>`).join("") ||
+    '<div class="row"><span></span><span>No players yet</span><span></span></div>';
+  show("hBoard");
+}
+
+async function showFinal(players) {
+  await S.update("games/" + H.pin, { state: "final" });
+  const list = ranked(players), tot = H.qs.length;
+  $("podium").innerHTML = [1, 0, 2].map((k) => {
+    const p = list[k];
+    if (!p) return "";
+    return `<div class="step p${k + 1}"><div class="nm">${esc(p.name)}</div><div class="sc">${p.score || 0} pts · ${p.correct || 0}/${tot}</div><div class="sc rating">${rating(p.correct || 0, tot)}</div><div class="blk">${k + 1}</div></div>`;
+  }).join("");
+  show("hFinal");
+  sfx.fanfare();
+  confetti();
+}
+
+function showResults() {
+  S.get(`games/${H.pin}/players`).then((players) => {
+    const list = ranked(players), tot = H.qs.length;
+    $("resTitle").textContent = "Full results";
+    $("resBody").innerHTML = `<table><tr><th>Rank</th><th>Name</th><th style="text-align:right">Points</th><th style="text-align:right">Correct</th><th>Result</th></tr>` +
+      list.map((p, k) => `<tr><td>${k + 1}</td><td>${esc(p.name)}</td><td class="num">${p.score || 0}</td><td class="num">${p.correct || 0} / ${tot}</td><td>${rating(p.correct || 0, tot)}</td></tr>`).join("") + `</table>`;
+    show("hResults");
+  });
+}
+
+function showKey() {
+  const tot = H.qs.length;
+  const rows = H.qs.map((Q, n) => {
+    const h = H.history[n], all = h ? Object.keys(h.round).length : 0, ok = h ? Object.values(h.round).filter((r) => r.ok).length : 0;
+    return `<tr><td>${n + 1}</td><td>${esc(Q.q)}<div class="small">${TYPES[Q.t]}${Q.ref ? " · p. " + esc(Q.ref) : ""}</div></td><td><b>${esc(ansText(Q))}</b></td><td class="num">${all ? Math.round((ok / all) * 100) + "%" : "–"}</td></tr>`;
+  });
+  const bands = RATINGS.map((r, i) => { const lo = Math.ceil(r[0] * tot - 1e-9), hi = i === 0 ? tot : Math.ceil(RATINGS[i - 1][0] * tot - 1e-9) - 1; return lo <= hi ? `<tr><td>${lo === hi ? lo : lo + "–" + hi}</td><td>${r[1]}</td></tr>` : ""; });
+  $("resTitle").textContent = "Answer key – teacher's copy";
+  $("resBody").innerHTML = `<table><tr><th>Q</th><th>Question</th><th>Correct answer</th><th style="text-align:right">Class correct</th></tr>${rows.join("")}</table>
+    <table style="margin-top:14px; width:auto;"><tr><th>Correct answers</th><th>Result</th></tr>${bands.join("")}</table>`;
+  show("hResults");
+}
+
+async function downloadCSV() {
+  const list = ranked(await S.get(`games/${H.pin}/players`)), tot = H.qs.length;
+  const cell = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+  const head = ["Rank", "Name", "Points", "Correct", "Result", ...H.qs.map((_, n) => "Q" + (n + 1))];
+  const lines = [head.join(",")];
+  list.forEach((p, k) => {
+    const per = H.qs.map((Q, n) => {
+      const r = H.history[n] && H.history[n].round[p.id];
+      if (!r) return "";
+      const given = isChoice(Q) ? (r.c >= 0 ? L[r.c] : "-") : r.v != null ? r.v : "-";
+      return cell(given + (r.ok ? " ✓" : ""));
+    });
+    lines.push([k + 1, cell(p.name), p.score || 0, p.correct || 0, cell(rating(p.correct || 0, tot)), ...per].join(","));
+  });
+  download(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `chemquiz-results-${H.pin}.csv`);
+}
+
+function drawMolecule() {
+  // a small decorative ball-and-stick water molecule that turns while the question runs
+  const cv = $("hMol"), ctx = cv.getContext("2d");
+  let t = 0; clearInterval(drawMolecule.id);
+  drawMolecule.id = setInterval(() => {
+    if ($("hQuestion").hidden) return clearInterval(drawMolecule.id);
+    t += 0.03; ctx.clearRect(0, 0, 320, 200);
+    const cx = 160, cy = 95, w = Math.cos(t) * 70;
+    const ball = (x, y, r, c) => { const g = ctx.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r); g.addColorStop(0, "#fff"); g.addColorStop(.3, c); g.addColorStop(1, "#1a0b44"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+    ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(cx - w, cy + 50); ctx.lineTo(cx, cy); ctx.lineTo(cx + w, cy + 50); ctx.stroke();
+    ball(cx - w, cy + 50, 26, "#ddd"); ball(cx + w, cy + 50, 26, "#ddd"); ball(cx, cy, 42, "#e8453c");
+  }, 33);
+}
+
+/* ===================== PLAYER ===================== */
+const P = { pin: null, id: null, name: "", game: null, me: null, players: {}, answered: {}, timerId: null };
+
+function pid() {
+  let id = null;
+  try { id = sessionStorage.getItem("cq-pid"); } catch (e) {}
+  if (!id) { id = "p" + Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem("cq-pid", id); } catch (e) {} }
+  return id;
+}
+
+async function join() {
+  const pin = $("pinIn").value.trim(), name = $("nameIn").value.trim().slice(0, 16);
+  $("joinErr").textContent = "";
+  if (!S) return ($("joinErr").textContent = "Still connecting… try again in a moment.");
+  if (!/^\d{6}$/.test(pin)) return ($("joinErr").textContent = "Enter the 6-digit game PIN shown on the board.");
+  if (!name) return ($("joinErr").textContent = "Enter a nickname.");
+  const g = await S.get("games/" + pin);
+  if (!g) return ($("joinErr").textContent = "No game with this PIN. Check the number on the board.");
+  if (g.state === "final") return ($("joinErr").textContent = "This game has already finished.");
+  P.pin = pin; P.id = pid();
+  const players = (await S.get(`games/${pin}/players`)) || {};
+  let nm = name, k = 2;
+  const taken = new Set(Object.entries(players).filter(([id]) => id !== P.id).map(([, p]) => p.name.toLowerCase()));
+  while (taken.has(nm.toLowerCase())) nm = name.slice(0, 13) + " " + k++;
+  P.name = nm;
+  const existing = players[P.id];
+  await S.update(`games/${pin}/players/${P.id}`, { name: nm, score: existing ? existing.score || 0 : 0, correct: existing ? existing.correct || 0 : 0, streak: existing ? existing.streak || 0 : 0 });
+  $("pName").textContent = nm;
+  show("player");
+  try { navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); } catch (e) {}
+  S.on(`games/${pin}/players`, (v) => { P.players = v || {}; P.me = P.players[P.id] || null; $("pScore").textContent = P.me ? P.me.score || 0 : 0; renderPlayer(); });
+  S.on(`games/${pin}`, (v) => { P.game = v; renderPlayer(); });
+}
+
+function myRank() {
+  const list = ranked(P.players);
+  return { rank: list.findIndex((p) => p.id === P.id) + 1, total: list.length };
+}
+
+let lastRender = "";
+function renderPlayer() {
+  const g = P.game, body = $("pBody");
+  if (!g) { body.innerHTML = `<div class="pmsg"><div class="big">Game ended</div><div>The teacher closed this game.</div></div>`; return; }
+  const key = g.state + ":" + g.n + ":" + (P.answered[g.n] !== undefined) + ":" + (P.me && P.me.last ? P.me.last.n : "") + ":" + (P.me ? P.me.score : "");
+  if (key === lastRender && g.state !== "lobby") return;
+  lastRender = key;
+  clearInterval(P.timerId);
+  document.body.style.background = "";
+  const tot = g.total || 0;
+  if (g.state === "lobby") {
+    const n = Object.keys(P.players).length;
+    body.innerHTML = `<div class="pmsg"><div class="icon">✓</div><div class="big">You're in!</div><div style="font-weight:700;">See your name on the board?<br>Waiting for the teacher to start… (${n} players)</div></div>`;
+  } else if (g.state === "question") {
+    const C = g.cur || { t: "mc", q: "", a: [] };
+    if (P.answered[g.n] !== undefined) {
+      body.innerHTML = `<div class="pmsg"><div class="icon">⏳</div><div class="big">Answer locked</div><div style="font-weight:700;">Waiting for the others…</div></div>`;
+      return;
+    }
+    const head = `<div class="ptimer"><div id="pT"></div></div><div class="pq">${g.n + 1}/${tot} · ${esc(C.q)}</div>`;
+    if (C.t === "num" || C.t === "gap") {
+      body.innerHTML = head + `<form class="pform" id="pForm" autocomplete="off">
+        <input id="pAns" maxlength="40" ${C.t === "num" ? 'inputmode="decimal" placeholder="Your number"' : 'placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false"'} aria-label="Your answer">
+        <button class="btn gold" type="submit">Submit</button><div class="small" id="pErr" style="color:#fff;" role="alert"></div></form>`;
+      $("pForm").onsubmit = (e) => {
+        e.preventDefault();
+        const v = $("pAns").value.trim();
+        if (!v) return ($("pErr").textContent = "Type an answer first.");
+        if (C.t === "num" && parseNum(v) === null) return ($("pErr").textContent = "Type a number, e.g. 18 or 0.5");
+        answer({ v });
+      };
+      setTimeout(() => { const i = $("pAns"); if (i) i.focus(); }, 50);
+    } else {
+      const a = C.a || [];
+      body.innerHTML = head + `<div class="pbtns ${a.length <= 2 ? "n2" : ""}">${a.map((t, k) => `<button class="pbtn ${L[k]}" data-k="${k}">${SHAPES[L[k]]}<span>${C.t === "tf" ? esc(t) : L[k] + ": " + esc(t)}</span></button>`).join("")}</div>`;
+      body.querySelectorAll(".pbtn").forEach((b) => (b.onclick = () => answer({ c: +b.dataset.k })));
+    }
+    P.timerId = setInterval(() => {
+      const left = Math.max(0, g.limit - (S.now() - g.qStart) / 1000);
+      const el = $("pT"); if (el) el.style.width = (left / g.limit) * 100 + "%";
+      if (left <= 0) { clearInterval(P.timerId); body.innerHTML = `<div class="pmsg"><div class="icon">⏰</div><div class="big">Time's up!</div></div>`; }
+    }, 200);
+  } else if (g.state === "reveal" || g.state === "board") {
+    const last = P.me && P.me.last && P.me.last.n === g.n ? P.me.last : null;
+    const { rank, total } = myRank();
+    if (!last) { body.innerHTML = `<div class="pmsg"><div class="big">Next question coming…</div></div>`; return; }
+    const ok = last.ok;
+    document.body.style.background = ok ? "var(--ok)" : "var(--bad)";
+    const text = g.reveal && g.reveal.text ? g.reveal.text : "";
+    body.innerHTML = `<div class="pmsg"><div class="icon">${ok ? "✓" : "✗"}</div><div class="big">${ok ? "Correct!" : last.none ? "No answer" : "Not quite"}</div>
+      <div style="font-weight:800; font-size:22px;">${ok ? "+" + last.pts + " points" : "Correct answer: " + esc(text)}</div>
+      ${P.me.streak > 1 ? `<div style="font-weight:800;">🔥 Streak: ${P.me.streak}</div>` : ""}
+      <div class="pscore" style="font-size:20px;">You are ${ordinal(rank)} of ${total}</div></div>`;
+  } else if (g.state === "final") {
+    const { rank, total } = myRank();
+    const c = P.me ? P.me.correct || 0 : 0;
+    body.innerHTML = `<div class="pmsg"><div class="icon">${rank === 1 ? "🏆" : rank <= 3 ? "🏅" : "⭐"}</div><div class="big">${ordinal(rank)} place</div>
+      <div style="font-weight:800; font-size:22px;">${P.me ? P.me.score || 0 : 0} points · ${c}/${tot} correct</div>
+      <div class="rating" style="font-size:24px;">${rating(c, tot)}</div><div style="font-weight:700;">out of ${total} players</div></div>`;
+    if (rank <= 3) confetti();
+  }
+}
+function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+async function answer(payload) {
+  const g = P.game;
+  if (!g || g.state !== "question" || P.answered[g.n] !== undefined) return;
+  P.answered[g.n] = payload;
+  if (navigator.vibrate) navigator.vibrate(40);
+  renderPlayer();
+  await S.set(`games/${P.pin}/answers/${g.n}/${P.id}`, Object.assign({ at: TS }, payload));
+}
+
+/* ===================== confetti ===================== */
+function confetti() {
+  const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;inset:0;z-index:50;pointer-events:none";
+  document.body.appendChild(cv); cv.width = innerWidth; cv.height = innerHeight;
+  const ctx = cv.getContext("2d"), cols = ["#ffc93c", "#e8453c", "#2f6fe0", "#1f9e7a", "#fff", "#b07cff"];
+  const ps = Array.from({ length: 200 }, () => ({ x: Math.random() * cv.width, y: -Math.random() * cv.height, vx: Math.random() * 3 - 1.5, vy: 2 + Math.random() * 4, r: Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)] }));
+  let f = 0;
+  (function tick() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ps.forEach((p) => { p.x += p.vx; p.y += p.vy; p.r += 0.1; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-4, -7, 8, 14); ctx.restore(); });
+    if (++f < 300) requestAnimationFrame(tick); else cv.remove();
+  })();
+}
+
+/* ===================== boot ===================== */
+(async function boot() {
+  LIB = loadLib() || samples();
+  saveLib();
+  $("joinBtn").onclick = join;
+  $("nameIn").addEventListener("keydown", (e) => e.key === "Enter" && join());
+  $("pinIn").addEventListener("keydown", (e) => e.key === "Enter" && $("nameIn").focus());
+  $("hostBtn").onclick = () => { renderLib(); libMsg(""); show("hLibrary"); };
+  $("libHome").onclick = () => show("home");
+  $("libList").onclick = onLibClick;
+  $("newQuizBtn").onclick = () => openEditor(null);
+  $("importBtn").onclick = () => $("importFile").click();
+  $("importFile").onchange = async (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) { libMsg("Importing…"); await importFiles(f); } };
+  $("templateBtn").onclick = () => downloadTemplate().catch((err) => libMsg("Template download failed: " + err.message, true));
+  $("backupBtn").onclick = () => download(new Blob([JSON.stringify({ app: "ChemQuiz Live", version: 1, quizzes: LIB }, null, 2)], { type: "application/json" }), "ChemQuiz_all_quizzes_" + new Date().toISOString().slice(0, 10) + ".json");
+  $("restoreBtn").onclick = () => { const s = samples(); let n = 0; s.forEach((z) => { if (!LIB.some((x) => x.id === z.id)) { LIB.push(z); n++; } }); saveLib(); renderLib(); libMsg(n ? `Restored ${n} sample quiz${n > 1 ? "zes" : ""}.` : "The sample quizzes are already in your list."); };
+  $("edList").addEventListener("input", edField);
+  $("edList").addEventListener("change", edField);
+  $("edList").addEventListener("click", edClick);
+  $("edTitle").addEventListener("input", () => (E.dirty = true));
+  document.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => addQuestion(b.dataset.add)));
+  $("edSave").onclick = saveEditor;
+  $("edCancel").onclick = cancelEditor;
+  $("setupBack").onclick = () => { renderLib(); show("hLibrary"); };
+  $("createBtn").onclick = createGame;
+  $("startBtn").onclick = () => startQuestion();
+  $("toBoardBtn").onclick = showBoard;
+  $("nextBtn").onclick = () => startQuestion();
+  $("fullBtn").onclick = showResults;
+  $("keyBtn").onclick = showKey;
+  $("csvBtn").onclick = downloadCSV;
+  $("resBack").onclick = () => show("hFinal");
+  $("newGameBtn").onclick = () => { renderLib(); show("hLibrary"); };
+  window.addEventListener("beforeunload", (e) => { if (!$("hEditor").hidden && E.dirty) { e.preventDefault(); e.returnValue = ""; } });
+  const pin = new URLSearchParams(location.search).get("pin");
+  if (pin) $("pinIn").value = pin;
+  S = await makeStore();
+  if (S.mode === "demo") {
+    $("modeBanner").hidden = false;
+    $("modeBanner").textContent = "Demo mode: open this page in several tabs of the same browser (one host, the rest players). Add a Firebase config to play on phones.";
+  }
+})();
+</script>
+</body>
+</html>
